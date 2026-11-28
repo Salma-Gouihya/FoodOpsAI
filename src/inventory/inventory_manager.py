@@ -72,3 +72,13 @@ def get_inventory_summary():
         ),
         "total_categories": df["category"].nunique()
     }
+
+
+def get_expired_products():
+    df = load_inventory()
+    today = pd.Timestamp(date.today())
+
+    return df[
+        df["expiry_date"].notna()
+        & (df["expiry_date"] < today)
+    ]

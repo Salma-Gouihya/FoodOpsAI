@@ -16,3 +16,7 @@ data/chroma_db/
 # Fichiers temporaires
 *.log
 .DS_Store
+
+# Images et demandes de démonstration
+data/images/
+data/restock_requests/

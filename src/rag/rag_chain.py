@@ -3,10 +3,14 @@ from src.rag.vector_store import search_documents
 from src.generation.gemini_client import generate_text
 
 
+# Distance maximale acceptée (distance cosinus)
+SIMILARITY_THRESHOLD = 0.45
+
+
 def answer_question(question: str, n_results: int = 3) -> str:
     """
-    Répond à une question en utilisant les documents
-    retrouvés dans ChromaDB.
+    Répond à la question en utilisant uniquement
+    les passages documentaires suffisamment pertinents.
     """
 
     if not question.strip():
@@ -18,18 +22,22 @@ def answer_question(question: str, n_results: int = 3) -> str:
     if not results["documents"] or not results["documents"][0]:
         return "Je n'ai trouvé aucun document pertinent pour répondre."
 
-    # 2. Construction du contexte et des sources
-    context_parts = []
+    # 2. Filtrage selon la distance
+    relevant_parts = []
     sources = []
 
-    for document, metadata in zip(
+    for document, metadata, distance in zip(
         results["documents"][0],
-        results["metadatas"][0]
+        results["metadatas"][0],
+        results["distances"][0]
     ):
+        if distance > SIMILARITY_THRESHOLD:
+            continue
+
         source = metadata["source"]
         page = metadata["page"]
 
-        context_parts.append(
+        relevant_parts.append(
             f"Source : {source}, page : {page}\n"
             f"Contenu : {document}"
         )
@@ -39,9 +47,17 @@ def answer_question(question: str, n_results: int = 3) -> str:
         if reference not in sources:
             sources.append(reference)
 
-    context = "\n\n".join(context_parts)
+    # Aucun passage ne dépasse le seuil de pertinence
+    if not relevant_parts:
+        return (
+            "Je n'ai trouvé aucun passage suffisamment pertinent "
+            "dans les documents pour répondre à cette question."
+        )
 
-    # 3. Construction du prompt
+    # 3. Construction du contexte
+    context = "\n\n".join(relevant_parts)
+
+    # 4. Construction du prompt
     prompt = f"""
 Tu es FoodOps AI, un assistant intelligent spécialisé
 dans la gestion des opérations de restauration.
@@ -59,22 +75,21 @@ CONSIGNES :
 1. Réponds clairement et en français.
 2. N'invente aucune information.
 3. Si le contexte ne contient pas la réponse,
-   indique clairement que tu ne disposes pas
-   de cette information.
+   indique clairement que tu ne disposes pas de cette information.
 4. Ne présente pas une supposition comme un fait.
 5. Ne donne aucune garantie concernant la sécurité
    ou la fraîcheur des aliments.
-6. Cite les sources utilisées dans ta réponse.
+6. Cite uniquement les sources présentes dans le contexte.
 7. Ne prétends jamais avoir consulté des documents
    qui ne figurent pas dans le contexte.
 
 RÉPONSE :
 """
 
-    # 4. Génération avec Gemini
+    # 5. Génération avec Gemini
     response = generate_text(prompt)
 
-    # 5. Ajout des références documentaires
+    # 6. Affichage des sources réellement transmises au modèle
     source_text = "\n".join(
         f"- {source}" for source in sources
     )
@@ -89,9 +104,7 @@ if __name__ == "__main__":
 
     print("\n===== FOODOPS AI : ASSISTANT DOCUMENTAIRE =====")
 
-    question = (
-       "Quel est le prix du kilogramme de saumon ?"
-    )
+    question = "Quels ingrédients faut-il pour préparer une salade de poulet ?"
 
     print("\nQuestion :", question)
 
